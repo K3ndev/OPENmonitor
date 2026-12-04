@@ -27,11 +27,12 @@
 - MicroPython ILI9341 driver choice (library/file to vendor under `firmware/lib/` or approach). Document in `docs/hardware-cyd.md`.
 
 ## Work log index
-- `chore/scaffold-pulsescreen` (this branch): scaffolded repo structure, `CONTEXT.md`, `README.md`, docs stubs, `firmware/` skeleton, `tools/` skeletons, examples, host test stub, checklist, `.gitignore`. Implemented `tools/opencode_status_adapter.py` (file/json/cmd/api-base reserved) + `examples/*.json`, improved `tools/ble_sender_sim.py`, updated `docs/protocol.md`.
+- `chore/scaffold-pulsescreen`: scaffold + tools + examples + host tests (`ab6e181` etc.)
+- `feat/autonomous-impl` (current): added `tools/status_poller.py`, `tools/make_status_from_env.py`; implemented MicroPython firmware stubs toward runnable flow (`drivers/display.py`, `ui/*`, `ble/ble_service.py`, `main.py`) with best-effort ILI9341 + BLE GATT; compiled key firmware modules on host.
 
 ## Next steps
-1. Confirm PulseScreen name/final naming if desired; lock BLE UUIDs in `docs/protocol.md` + `firmware/config.py`.
-2. Provide OpenCode local HTTP API mapping (or a `--cmd` wrapper) so adapter can be wired to live data; document in `docs/protocol.md`.
-3. Choose/vend MicroPython ILI9341 driver approach; implement `firmware/drivers/display.py`, `ui/theme.py`, `ui/widgets.py`, `ui/screens.py`, `ui/renderer.py`, boot WAITING demo.
-4. Implement BLE GATT server in `firmware/ble/ble_service.py`, wire to state/renderer, implement `tools/ble_sender_sim.py` end-to-end (scan/connect/write) and do first device BLE test.
-5. Host tests for protocol/state, complete device checklist runs, finalize docs.
+1. Finalize BLE UUIDs/name if desired; verify pins on real CYD hardware and adjust `firmware/config.py`.
+2. Provide OpenCode local HTTP API mapping or a `--cmd` producer; use `tools/status_poller.py` to push to device.
+3. Vendor/configure a known-good MicroPython ILI9341 driver for your CYD board (driver import in `drivers/display.py` may need tweaking).
+4. Flash firmware to ESP32, run `tools/ble_sender_sim.py --scan` / send test payloads, validate `tests/DEVICE_CHECKLIST.md`.
+5. Add more host tests (state transitions) and document flash/deploy commands in `docs/hardware-cyd.md`.
