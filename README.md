@@ -20,10 +20,14 @@ PulseScreen is a MicroPython app for the **ESP32-2432S028 (Cheap Yellow Display 
 - `docs/` — architecture, protocol, hardware, UI, testing docs
 - `tests/host/` — CPython host tests (protocol/state)
 
-## Quick start (once implemented)
-1. Flash MicroPython to ESP32 and copy `firmware/` contents to the device (details in `docs/hardware-cyd.md`).
-2. Power the CYD; it will advertise BLE as **PulseScreen** (name draft) and show WAITING screen.
-3. Run a companion sender from `tools/` that reads OpenCode status via **local HTTP API** (preferred) or from a JSON file and writes it to the device over BLE.
+## Quick start (current tools-ready parts)
+1. **Host tests (CPython):** `python3 -m unittest tests/host/test_protocol.py`
+2. **Generate/normalize status JSON:** `python3 tools/opencode_status_adapter.py --from-file examples/status_running.json --pretty` (see `tools/README.md`)
+3. **BLE sender (needs `bleak`, device firmware running):**
+   - `python3 tools/ble_sender_sim.py --scan`
+   - `python3 tools/ble_sender_sim.py --address <MAC> --from-file examples/status_running.json`
+4. **Auto-push loop:** `python3 tools/status_poller.py --address <MAC> --from-file /tmp/status.json --interval 2`
+5. **Firmware:** copy `firmware/` to the CYD (MicroPython) and run `main.py` (display/driver may need a compatible ILI9341 library on-device; see `docs/hardware-cyd.md` and `firmware/drivers/display.py` notes).
 
 ## Documentation
 - `CONTEXT.md` — living project context (decisions, open questions, work log)
