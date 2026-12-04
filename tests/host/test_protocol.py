@@ -1,8 +1,8 @@
 """Host tests for firmware.ble.protocol.parse_status (mirrored logic)."""
 import json
+import unittest
 
 
-# Mirror of firmware/ble/protocol.py logic for host testing
 REQUIRED = ("state", "doing", "model")
 ALLOWED_STATES = ("waiting", "idle", "running", "error", "disconnected")
 
@@ -32,28 +32,41 @@ def parse_status(payload: bytes):
     return True, data
 
 
-def test_valid_running():
-    payload = json.dumps({
-        "state": "running",
-        "doing": "Editing file",
-        "model": "gpt-4.1",
-        "session": "s1",
-    }).encode("utf-8")
-    ok, data = parse_status(payload)
-    assert ok is True
-    assert data["state"] == "running"
-    assert data["doing"] == "Editing file"
-    assert data["model"] == "gpt-4.1"
+class TestProtocol(unittest.TestCase):
+    def test_valid_running(self):
+        payload = json.dumps({
+            "state": "running",
+            "doing": "Editing file",
+            "model": "gpt-4.1",
+            "session": "s1",
+        }).encode("utf-8")
+        ok, data = parse_status(payload)
+        self.assertTrue(ok)
+        self.assertEqual(data["state"], "running")
+        self.assertEqual(data["doing"], "Editing file")
+        self.assertEqual(data["model"], "gpt-4.1")
+
+    def test_bad_json(self):
+        ok, msg = parse_status(b"not json")
+        self.assertFalse(ok)
+        self.assertEqual(msg, "bad payload")
+
+    def test_missing_required(self):
+        payload = json.dumps({"state": "running", "doing": "x"}).encode("utf-8")
+        ok, msg = parse_status(payload)
+        self.assertFalse(ok)
+        self.assertEqual(msg, "incomplete status")
+
+    def test_invalid_state_normalized(self):
+        payload = json.dumps({
+            "state": "weird",
+            "doing": "x",
+            "model": "m",
+        }).encode("utf-8")
+        ok, data = parse_status(payload)
+        self.assertTrue(ok)
+        self.assertEqual(data["state"], "error")
 
 
-def test_bad_json():
-    ok, msg = parse_status(b"not json")
-    assert ok is False
-    assert msg == "bad payload"
-
-
-def test_missing_required():
-    payload = json.dumps({"state": "running", "doing": "x"}).encode("utf-8")
-    ok, msg = parse_status(payload)
-    assert ok is False
-    assert msg == "incomplete status"
+if __name__ == "__main__":
+    unittest.main()
