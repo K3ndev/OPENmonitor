@@ -40,19 +40,29 @@ Example:
 - Truncate very long strings for display (limits defined in firmware config/UI).
 
 ## Adapter contract (host/tools)
-`tools/opencode_status_adapter.py` should produce the normalized dict/JSON above.
+`tools/opencode_status_adapter.py` produces normalized JSON for PulseScreen.
 
-Planned sources (priority):
-1. **OpenCode local HTTP API (primary, user directive).**  
-   - TODO: discover base URL, auth, endpoints, and response fields. Record findings here:
-     - Base URL: `TBD`
-     - Auth: `TBD`
-     - Endpoint(s): `TBD`
-     - Field mapping to `state/doing/model/session/message/ts`: `TBD`
-2. **File fallback:** read from a local JSON file (e.g. `--from-file status.json`) for manual testing.
-3. **Manual/simulated:** `tools/ble_sender_sim.py` can send arbitrary JSON for testing.
+Current supported modes (implemented):
+- `--from-file <path>`: read JSON from a file.
+- `--json '<json>'`: read JSON from a string.
+- `--cmd '<shell command>'`: run a command that prints JSON to stdout (useful to wrap `opencode api ...` or custom scripts).
+- `--api-base <url>`: reserved (not implemented yet). Use `--cmd`/`--from-file` until endpoints are finalized.
+
+Environment:
+- `OPENCODE_STATUS_FILE`: if set and no mode is passed, adapter will try to read from this file.
+
+### OpenCode local HTTP API (primary goal)
+User directive: prefer OpenCode **local HTTP API**. In this environment, a local server process was observed (e.g. listening on `127.0.0.1:49374` in some runs), but direct unauthenticated HTTP probes may return the web UI/unauthorized responses depending on version/config. Practical approach:
+- Use `opencode api ...` CLI (or inspect OpenCode docs for your version) to retrieve session/status data, then pipe/convert to normalized JSON.
+- Or run a small script that calls the correct authenticated endpoint and prints normalized JSON, then use `--cmd`.
+
+**TODO (fill in once confirmed):**
+- Base URL: `TBD` (example seen historically: `http://127.0.0.1:<port>`)
+- Auth: `TBD` (headers/token if required)
+- Endpoint(s) for “current session status”: `TBD`
+- Field mapping to `state/doing/model/session/message/ts`: `TBD`
 
 Mapping guidance (to refine):
-- `state`: derive from API status (e.g. running/waiting/idle/error). If unknown, use `running` only when clearly active else `idle`/`waiting`.
-- `doing`: current task/step/title from API; fallback to `message` or a short default.
-- `model`: current model identifier/name from API.
+- `state`: map running/busy → `running`, idle/done → `idle`, errors → `error`, otherwise → `waiting`.
+- `doing`: current task/title/activity from API; fallback to message or `"Unknown"`.
+- `model`: active model name/id from API/session.
