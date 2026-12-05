@@ -141,9 +141,13 @@ def describe_activity(message):
         return name
     for c in reversed(contents):
         if c.get("type") == "reasoning":
-            return "thinking: " + _short(c.get("text"), 64)
+            text = _short(c.get("text"), 64)
+            if text:
+                return "thinking: " + text
         if c.get("type") == "text":
-            return _short(c.get("text"), 80)
+            text = _short(c.get("text"), 80)
+            if text:
+                return text
     return None
 
 

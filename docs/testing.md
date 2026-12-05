@@ -17,7 +17,7 @@ Covered:
 - `test_bridge.py`: OpenCode API → PulseScreen mapping, activity extraction, truncation.
 - `test_ui_headless.py`: every screen layout renders without a display (log mode).
 
-Expected: 22 tests, all passing, no hardware required.
+Expected: 23 tests, all passing, no hardware required.
 
 ## Bridge dry run (no hardware)
 ```bash

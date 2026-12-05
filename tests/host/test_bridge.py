@@ -81,6 +81,10 @@ class TestDescribeActivity(unittest.TestCase):
         msg = self._msg({"type": "reasoning", "text": "weighing options"})
         self.assertEqual(bridge.describe_activity(msg), "thinking: weighing options")
 
+    def test_empty_reasoning_falls_through(self):
+        msg = self._msg({"type": "reasoning", "text": ""})
+        self.assertIsNone(bridge.describe_activity(msg))
+
     def test_empty(self):
         self.assertIsNone(bridge.describe_activity(None))
         self.assertIsNone(bridge.describe_activity(self._msg()))

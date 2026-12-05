@@ -44,7 +44,7 @@
 - `main` merge: baseline BLE project.
 - **WiFi experiment (uncommitted, reverted 2026-12-05):** HTTP server + discovery + secrets + WiFi poller; removed. Screen driver kept.
 - **2026-12-05:** BLE bridge + final UI layout + driver scaled text + docs updated.
-- **2026-12-05:** Test suite expanded to 22 host tests (protocol, bridge mapping, headless UI). Device checklist and testing docs rewritten for the BLE workflow.
+- **2026-12-05:** Test suite expanded to 23 host tests (protocol, bridge mapping, headless UI). Device checklist and testing docs rewritten for the BLE workflow.
 - **2026-12-05:** End-to-end hardware validation (see decisions above): deploy, BLE frames, live bridge, reset/reconnect.
 
 ## Next steps
