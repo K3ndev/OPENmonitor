@@ -35,6 +35,7 @@ OpenCode local HTTP API  ──►  tools/opencode_bridge.py  ──BLE──►
 - `tools/` — host companions
   - `opencode_bridge.py` — **main bridge**: OpenCode API → BLE
   - `ble_sender_sim.py` — send arbitrary JSON frames (testing)
+  - `demo_show.py` — cycle the CYD through WAITING/RUNNING/IDLE/ERROR
   - `status_poller.py` — push a JSON file/command over BLE in a loop
   - `opencode_status_adapter.py` — normalize status JSON from file/json/cmd
   - `make_status_from_env.py` — quick demo frame generator

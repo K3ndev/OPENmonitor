@@ -5,6 +5,8 @@
   and pushes live status frames to PulseScreen over BLE (`bleak`).
 - `ble_sender_sim.py` — scan/connect and write JSON status payloads manually
   (testing).
+- `demo_show.py` — cycle the CYD through every UI state (WAITING/RUNNING/IDLE/
+  ERROR) so you can watch the screen react.
 - `status_poller.py` — push a JSON file or command output over BLE in a loop.
 - `opencode_status_adapter.py` — normalize arbitrary status JSON
   (file/json/cmd) into the PulseScreen schema.
@@ -32,6 +34,9 @@ python3 tools/opencode_status_adapter.py --from-file examples/status_running.jso
 
 # Sender: scan for device
 python3 tools/ble_sender_sim.py --scan
+
+# Watch the screen cycle through every state (2 cycles, ~25s)
+python3 tools/demo_show.py --cycles 2
 
 # Sender: send file payload to a known address (replace XX...)
 python3 tools/ble_sender_sim.py --address XX:XX:XX:XX:XX:XX --from-file examples/status_running.json

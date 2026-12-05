@@ -46,6 +46,7 @@
 - **2026-12-05:** BLE bridge + final UI layout + driver scaled text + docs updated.
 - **2026-12-05:** Test suite expanded to 23 host tests (protocol, bridge mapping, headless UI). Device checklist and testing docs rewritten for the BLE workflow.
 - **2026-12-05:** End-to-end hardware validation (see decisions above): deploy, BLE frames, live bridge, reset/reconnect.
+- **2026-12-05:** Added `tools/demo_show.py` to cycle the CYD through all UI states for a visible demo.
 
 ## Next steps
 1. Optional polish: auto-dim backlight via LDR; touch gestures; BLE notify characteristic.
