@@ -52,10 +52,30 @@ python3 -m venv .venv-mpremote
 MPREMOTE=.venv-mpremote/bin/mpremote tools/deploy_cyd.sh /dev/ttyUSB0
 ```
 
-The script creates the device directories, copies only `.py` files (skips
-`__pycache__`), and resets the board. Then open the serial console at 115200 to
-see boot logs. `mpremote connect /dev/ttyUSB0 repl` works for an interactive
-REPL.
+The script creates the device directories, removes the old WiFi-only
+`net/` + `secrets.py`, copies only `.py` files (skips `__pycache__`), and
+resets the board. Then open the serial console at 115200 to see boot logs.
+`mpremote connect /dev/ttyUSB0 repl` works for an interactive REPL.
+
+## Verified on the unit (2026-12-05)
+- Boot log: `[display] ILI9341 initialized (320x240)`.
+- Boot log: `[ble] advertising as PulseScreen`.
+- Host scan finds `PulseScreen` at `78:1C:3C:E1:2A:DE` (address is unit-specific).
+- `tools/ble_sender_sim.py` and `tools/opencode_bridge.py` both connect and push.
+- Device reset while the bridge is running: the bridge reconnects and resumes.
+
+## Troubleshooting: stale BLE bond
+Pairing/bonding is **not required** for PulseScreen. If you paired the CYD from
+the OS/Bluetooth settings once, the host may keep an old key. After a device
+reset the host then tries to encrypt with that key and disconnects with
+`Authentication Failure` / `PIN or Key Missing`.
+
+Fix (Linux):
+```sh
+bluetoothctl remove 78:1C:3C:E1:2A:DE
+```
+Then run the bridge again; it will connect without bonding. The firmware sets
+`gap_name` so the connected device is also named `PulseScreen`.
 
 ## Open items
 - Validate color order (MADCTL BGR bit) and rotation on other CYD revisions.

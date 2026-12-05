@@ -2,6 +2,10 @@
 
 Record each test run with date, firmware commit, and results in `CONTEXT.md` (Work log / notes).
 
+**Last run: 2026-12-05** on the unit at `/dev/ttyUSB0` (firmware `231dbfa`+):
+boot, advertising, running/idle/error/long/malformed frames, live bridge,
+reset + reconnect all passed.
+
 ## Preconditions
 - MicroPython v1.26.x flashed to ESP32 (BLE + `framebuf` required).
 - `firmware/` deployed with `tools/deploy_cyd.sh`.
@@ -49,6 +53,12 @@ Send via `tools/ble_sender_sim.py`:
 
 ## 6) Stability (optional)
 - [ ] Run for 5–10 minutes; check for crashes, memory issues, or UI glitches.
+
+## Troubleshooting
+- `Authentication Failure` / `PIN or Key Missing` after a reset: a stale host
+  bond. Pairing is not required; run `bluetoothctl remove <MAC>` and retry.
+- Device not advertising: the host may still hold the BLE connection. Close the
+  bridge with Ctrl-C (it disconnects cleanly) or `bluetoothctl disconnect <MAC>`.
 
 ## Example payloads
 ```json

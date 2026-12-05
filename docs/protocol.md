@@ -9,7 +9,7 @@
   - Payload: UTF-8 JSON string (see below), sent in chunks of at most 20 bytes.
 - The firmware accumulates chunks and tries to parse the buffer after each
   write, so a frame split across several ATT writes works as long as the JSON
-  is complete before the next frame starts. Payloads are capped at 1 KiB.
+  is complete before the next frame starts. Payloads are capped at 4 KiB.
 - Keep `firmware/config.py`, this document, and the tools in sync if the UUIDs
   ever change.
 

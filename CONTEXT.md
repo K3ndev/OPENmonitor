@@ -2,7 +2,7 @@
 
 ## Current goal / status
 - **Goal:** MicroPython app for the **ESP32-2432S028 (Cheap Yellow Display / CYD)** that shows the **current OpenCode session status** on its 320×240 TFT over **Bluetooth LE**.
-- **Status:** BLE version implemented end-to-end on the host side; firmware + bridge ready for device testing. WiFi experiment reverted (see decisions).
+- **Status:** **Hardware-validated on the CYD** at `/dev/ttyUSB0` (2026-12-05): display boots, BLE advertises as `PulseScreen`, host bridge pushes live OpenCode state, and the device recovers after reset/reconnect. WiFi experiment reverted (see decisions).
 
 ## Decisions made (dated)
 - **2026-12-04:** Project name **PulseScreen**.
@@ -19,6 +19,14 @@
   - Basic auth: user `opencode`, password from `service.json`.
 - **2026-12-05:** Git workflow: feature branches; small focused commits; review before merge.
 - **2026-12-05:** Finalized docs: `docs/protocol.md` now records the confirmed OpenCode endpoints, basic-auth flow, and field mapping. Added `tests/host/test_bridge.py` (mapping/activity) and `tests/host/test_ui_headless.py` (all screens render in log mode). BLE senders now chunk at 20 bytes; firmware reassembles. Vendored driver waits 120 ms after software reset.
+- **2026-12-05:** Hardware validation on the connected CYD:
+  - Boot log: `[display] ILI9341 initialized (320x240)` and `[ble] advertising as PulseScreen`.
+  - BLE address: `78:1C:3C:E1:2A:DE`; GAP name set to `PulseScreen` (was `MPY ESP32`).
+  - `ble_sender_sim.py` sent running/idle/error/long/malformed/missing frames; firmware accepted valid frames and recovered from bad ones.
+  - `opencode_bridge.py --once` and `--scan` pushed the live session over BLE.
+  - Device reset while the bridge ran: bridge reconnected and resumed pushes.
+- **2026-12-05:** BLE callbacks no longer render on the IRQ; they mark dirty and `main.py`/`step()` redraws. This avoids slow SPI work inside the BLE interrupt. Firmware resyncs frames that start with `{`/`[` and caps payloads at 4 KiB.
+- **2026-12-05:** If a host has paired/bonded with the CYD, a stale key can block reconnects after a device reset (`Authentication Failure`). Pairing is **not required**; remove the host bond with `bluetoothctl remove <MAC>` if this happens. Documented in `docs/hardware-cyd.md`.
 
 ## Assumptions
 - MicroPython with `bluetooth` (BLE) and `framebuf` (verified: v1.26.1 on the unit).
@@ -26,8 +34,9 @@
 - Host companion runs on the same machine as OpenCode (local API on 127.0.0.1).
 
 ## Open questions / blockers
-- None blocking. Optional: confirm color order/rotation on other CYD revisions; touch support is future work.
+- None blocking; the project runs end-to-end on the connected unit.
 - The `doing` line depends on OpenCode’s message content shape; if it changes, update `describe_activity()` in `tools/opencode_bridge.py`.
+- Pairing/bonding is not required and may leave a stale host bond after a device reset; see the troubleshooting note in `docs/hardware-cyd.md`.
 
 ## Work log index
 - `chore/scaffold-pulsescreen`: repo scaffold, docs, firmware skeleton, tools, examples, host tests.
@@ -35,10 +44,9 @@
 - `main` merge: baseline BLE project.
 - **WiFi experiment (uncommitted, reverted 2026-12-05):** HTTP server + discovery + secrets + WiFi poller; removed. Screen driver kept.
 - **2026-12-05:** BLE bridge + final UI layout + driver scaled text + docs updated.
-- **2026-12-05:** Test suite expanded to 21 host tests (protocol, bridge mapping, headless UI). Device checklist and testing docs rewritten for the BLE workflow.
+- **2026-12-05:** Test suite expanded to 22 host tests (protocol, bridge mapping, headless UI). Device checklist and testing docs rewritten for the BLE workflow.
+- **2026-12-05:** End-to-end hardware validation (see decisions above): deploy, BLE frames, live bridge, reset/reconnect.
 
 ## Next steps
-1. Deploy to the CYD: `MPREMOTE=… tools/deploy_cyd.sh /dev/ttyUSB0`; confirm `[display] ILI9341 initialized (320x240)` and `[ble] advertising as PulseScreen`.
-2. Run `python3 tools/opencode_bridge.py` while using OpenCode; confirm the screen tracks state/doing/model.
-3. Validate `tests/DEVICE_CHECKLIST.md` (payloads, disconnect/reconnect, long strings).
-4. Optional polish: auto-dim backlight via LDR; touch gestures; BLE notify characteristic.
+1. Optional polish: auto-dim backlight via LDR; touch gestures; BLE notify characteristic.
+2. Re-run `tests/DEVICE_CHECKLIST.md` after any firmware change; keep the bond troubleshooting note handy.

@@ -48,7 +48,21 @@ async def scan_for(name: str, timeout: float = 8.0):
 
 
 async def send(address: str, char_uuid: str, payload: bytes):
-    async with BleakClient(address) as client:
+    client = BleakClient(address, timeout=15.0)
+    try:
+        await client.connect()
+    except Exception as first:
+        # BlueZ may not know the address after a reboot; scan to populate it.
+        try:
+            await client.disconnect()
+        except Exception:
+            pass
+        device = await BleakScanner.find_device_by_address(address, timeout=10.0)
+        if device is None:
+            raise first
+        client = BleakClient(device, timeout=15.0)
+        await client.connect()
+    try:
         if not client.is_connected:
             print("Failed to connect", file=sys.stderr)
             return 1
@@ -59,6 +73,11 @@ async def send(address: str, char_uuid: str, payload: bytes):
             )
             await asyncio.sleep(0.01)
         print(f"Wrote payload ({len(payload)} bytes in {-(-len(payload) // CHUNK)} chunks).")
+    finally:
+        try:
+            await client.disconnect()
+        except Exception:
+            pass
     return 0
 
 

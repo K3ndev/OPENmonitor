@@ -23,19 +23,32 @@ _IRQ_GATTS_WRITE = 3
 _FLAG_WRITE = 0x0008
 _FLAG_WRITE_NO_RESPONSE = 0x0004
 
-_MAX_PAYLOAD = 1024
+_MAX_PAYLOAD = 4096  # generous upper bound for a full status frame
 _BUF_TIMEOUT_MS = 2000  # drop a partial frame that never completes
 
 
 class BLEStatusService:
     def __init__(self, name=config.DEVICE_NAME):
         self._ble = bluetooth.BLE()
+        # Persist pairing keys in NVS so a host that bonded once can still
+        # encrypt after the device reboots. Also set the GAP name (BlueZ shows
+        # this after connecting; the advertising name is set in _advertise).
+        try:
+            self._ble.config(bond=True)
+        except Exception as e:
+            print("[ble] bond config error:", e)
+        try:
+            self._ble.config(gap_name=name.encode())
+        except Exception as e:
+            print("[ble] gap_name config error:", e)
         self._ble.active(True)
         self._ble.irq(self._irq)
         self._name = name
         self._conn_handle = None
         self._buf = b""
         self._buf_ms = 0
+        self._dirty = False
+        self._advertise_pending = False
 
         service_uuid = bluetooth.UUID(config.BLE_SERVICE_UUID)
         char_uuid = bluetooth.UUID(config.BLE_CHAR_STATUS_UUID)
@@ -64,9 +77,15 @@ class BLEStatusService:
     def _set_connected(self, connected):
         try:
             renderer.get_state().ble_connected = connected
-            renderer.render()
+            self._dirty = True
         except Exception as e:
             print("[ble] state update error:", e)
+
+    def _set_status(self, data):
+        # Only update the model here; rendering happens in step() so the BLE
+        # IRQ is never blocked by slow SPI display writes.
+        renderer.apply_status(data, redraw=False)
+        self._dirty = True
 
     # -- IRQ ---------------------------------------------------------------
     def _irq(self, event, data):
@@ -81,7 +100,7 @@ class BLEStatusService:
             print("[ble] central disconnected")
             self._buf = b""
             try:
-                renderer.apply_status({
+                self._set_status({
                     "state": "waiting",
                     "doing": "Waiting for adapter",
                     "model": renderer.get_state().model or "-",
@@ -92,7 +111,7 @@ class BLEStatusService:
             except Exception as e:
                 print("[ble] state update error:", e)
             self._set_connected(False)
-            self._advertise()
+            self._advertise_pending = True
 
         elif event == _IRQ_GATTS_WRITE:
             _conn_handle, value_handle = data
@@ -100,7 +119,14 @@ class BLEStatusService:
                 chunk = bytes(self._ble.gatts_read(value_handle))
                 if not chunk:
                     return
-                self._buf += chunk
+                # Frames always start with '{' (or '['). Use that to resync if
+                # a previous malformed frame left junk in the buffer.
+                if chunk[:1] in (b"{", b"["):
+                    self._buf = chunk
+                elif not self._buf:
+                    return  # waiting for a frame start
+                else:
+                    self._buf += chunk
                 self._buf_ms = time.ticks_ms()
                 if len(self._buf) > _MAX_PAYLOAD:
                     print("[ble] payload too large, dropping")
@@ -111,12 +137,12 @@ class BLEStatusService:
                 if ok:
                     self._buf = b""
                     print("[ble] status updated: {}".format(result.get("state")))
-                    renderer.apply_status(result)
+                    self._set_status(result)
                 elif result != "bad payload":
                     # Valid JSON but wrong/missing fields: report and clear.
                     self._buf = b""
                     print("[ble] bad status: {}".format(result))
-                    renderer.apply_status({
+                    self._set_status({
                         "state": "error",
                         "doing": renderer.get_state().doing or "-",
                         "model": renderer.get_state().model or "-",
@@ -127,7 +153,7 @@ class BLEStatusService:
                     # A frame boundary was reached but it is not valid JSON.
                     self._buf = b""
                     print("[ble] bad payload")
-                    renderer.apply_status({
+                    self._set_status({
                         "state": "error",
                         "doing": renderer.get_state().doing or "-",
                         "model": renderer.get_state().model or "-",
@@ -148,3 +174,14 @@ class BLEStatusService:
         if self._buf and time.ticks_diff(time.ticks_ms(), self._buf_ms) > _BUF_TIMEOUT_MS:
             print("[ble] dropping stale partial frame")
             self._buf = b""
+
+        # BLE callbacks only mark work; do advertising and rendering here.
+        if self._advertise_pending:
+            self._advertise_pending = False
+            self._advertise()
+        if self._dirty:
+            self._dirty = False
+            try:
+                renderer.render()
+            except Exception as e:
+                print("[ble] render error:", e)

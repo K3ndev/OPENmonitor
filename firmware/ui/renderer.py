@@ -21,7 +21,7 @@ def render():
         screens.render_status(st)
 
 
-def apply_status(data: dict):
+def apply_status(data: dict, redraw: bool = True):
     st = get_state()
     st.state = data.get("state", st.state)
     st.doing = data.get("doing", st.doing)
@@ -29,4 +29,5 @@ def apply_status(data: dict):
     st.session = data.get("session", st.session)
     st.message = data.get("message", st.message)
     st.ts = data.get("ts", st.ts)
-    render()
+    if redraw:
+        render()

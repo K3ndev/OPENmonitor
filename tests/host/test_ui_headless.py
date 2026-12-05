@@ -45,6 +45,15 @@ class TestRendererHeadless(unittest.TestCase):
         st = self._apply(state="running", extra="ignored")
         self.assertFalse(hasattr(st, "extra"))
 
+    def test_apply_status_without_redraw(self):
+        renderer.apply_status(
+            {"state": "running", "doing": "quiet update", "model": "m"},
+            redraw=False,
+        )
+        st = renderer.get_state()
+        self.assertEqual(st.state, "running")
+        self.assertEqual(st.doing, "quiet update")
+
 
 if __name__ == "__main__":
     unittest.main()

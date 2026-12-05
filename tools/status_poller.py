@@ -18,13 +18,14 @@ import argparse
 import asyncio
 import hashlib
 import json
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 try:
-    from bleak import BleakClient
+    from bleak import BleakClient, BleakScanner
 except Exception as e:
     print(f"bleak is required: pip install bleak ({e})", file=sys.stderr)
     raise
@@ -51,6 +52,25 @@ def fingerprint(obj: dict) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+async def connect(address: str):
+    """Connect, scanning once if BlueZ does not know the address yet."""
+    client = BleakClient(address, timeout=10.0)
+    try:
+        await client.connect()
+        return client
+    except Exception as first:
+        try:
+            await client.disconnect()
+        except Exception:
+            pass
+        device = await BleakScanner.find_device_by_address(address, timeout=10.0)
+        if device is None:
+            raise first
+        client = BleakClient(device, timeout=10.0)
+        await client.connect()
+        return client
+
+
 async def push_loop(address: str, char_uuid: str, get_obj, interval: float, always: bool):
     last_fp = None
     while True:
@@ -60,7 +80,8 @@ async def push_loop(address: str, char_uuid: str, get_obj, interval: float, alwa
             if always or fp != last_fp:
                 payload = json.dumps(obj, separators=(",", ":")).encode("utf-8")
                 try:
-                    async with BleakClient(address, timeout=10.0) as client:
+                    client = await connect(address)
+                    try:
                         if client.is_connected:
                             for i in range(0, len(payload), CHUNK):
                                 await client.write_gatt_char(
@@ -71,6 +92,11 @@ async def push_loop(address: str, char_uuid: str, get_obj, interval: float, alwa
                             last_fp = fp
                         else:
                             print(f"[{time.strftime('%H:%M:%S')}] not connected")
+                    finally:
+                        try:
+                            await client.disconnect()
+                        except Exception:
+                            pass
                 except Exception as e:
                     print(f"[{time.strftime('%H:%M:%S')}] BLE push failed: {e}", file=sys.stderr)
             else:
@@ -101,6 +127,10 @@ def main() -> int:
         return 2
 
     try:
+        def _sigterm(_signum, _frame):
+            raise KeyboardInterrupt
+
+        signal.signal(signal.SIGTERM, _sigterm)
         asyncio.run(push_loop(args.address, args.char, get_obj, args.interval, args.always))
     except KeyboardInterrupt:
         print("\nStopped.")

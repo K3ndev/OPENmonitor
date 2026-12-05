@@ -40,6 +40,7 @@ import base64
 import hashlib
 import json
 import os
+import signal
 import sys
 import time
 import urllib.request
@@ -254,7 +255,22 @@ class BleLink:
         if BleakClient is None:
             raise RuntimeError("bleak is not installed: pip install bleak")
         self.client = BleakClient(self.address, timeout=10.0)
-        await self.client.connect()
+        try:
+            await self.client.connect()
+        except Exception as first:
+            # BlueZ may not know the address after a reboot or `remove`.
+            # Scan once to populate its cache, then retry.
+            try:
+                await self.client.disconnect()
+            except Exception:
+                pass
+            device = await BleakScanner.find_device_by_address(
+                self.address, timeout=10.0
+            )
+            if device is None:
+                raise first
+            self.client = BleakClient(device, timeout=10.0)
+            await self.client.connect()
         print(f"[ble] connected to {self.address}")
 
     async def _disconnect(self):
@@ -371,7 +387,20 @@ def main() -> int:
     parser.add_argument("--scan", action="store_true", help="list nearby PulseScreen devices")
     parser.add_argument("--scan-timeout", type=float, default=8.0)
     args = parser.parse_args()
-    return asyncio.run(run(args))
+
+    # Let SIGTERM run the finally block so the BLE link is closed cleanly
+    # (otherwise BlueZ keeps the connection open and the device stops
+    # advertising after the bridge is killed).
+    def _sigterm(_signum, _frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _sigterm)
+    try:
+        return asyncio.run(run(args))
+    except KeyboardInterrupt:
+        # SIGTERM raises this from the event loop; cleanup already ran in run().
+        print("\nStopped.")
+        return 0
 
 
 if __name__ == "__main__":

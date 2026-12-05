@@ -32,6 +32,13 @@ find "$STAGE" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$STAGE" -name '*.pyc' -delete
 
 echo "Deploying $FW -> $PORT"
+
+# Remove files from the abandoned WiFi build so stale modules cannot shadow
+# the BLE implementation. Missing paths are fine.
+"$MP" connect "$PORT" fs rm -r :net >/dev/null 2>&1 || true
+"$MP" connect "$PORT" fs rm :secrets.py >/dev/null 2>&1 || true
+"$MP" connect "$PORT" fs rm :app/protocol.py >/dev/null 2>&1 || true
+
 for d in app ble drivers ui lib; do
     "$MP" connect "$PORT" fs mkdir ":$d" >/dev/null 2>&1 || true
 done
