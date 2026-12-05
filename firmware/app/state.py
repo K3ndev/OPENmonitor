@@ -1,4 +1,4 @@
-"""App state model (scaffold)."""
+"""App state model."""
 
 
 class AppState:
@@ -9,3 +9,4 @@ class AppState:
         self.session = ""
         self.message = "Waiting for OpenCode"
         self.ts = None
+        self.ble_connected = False

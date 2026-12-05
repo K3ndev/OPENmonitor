@@ -30,6 +30,7 @@ except Exception as e:
     raise
 
 DEFAULT_CHAR_UUID = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
+CHUNK = 20  # conservative ATT payload size; firmware reassembles chunks
 
 
 def load_json_from_file(path: str) -> dict:
@@ -61,7 +62,11 @@ async def push_loop(address: str, char_uuid: str, get_obj, interval: float, alwa
                 try:
                     async with BleakClient(address, timeout=10.0) as client:
                         if client.is_connected:
-                            await client.write_gatt_char(char_uuid, payload, response=False)
+                            for i in range(0, len(payload), CHUNK):
+                                await client.write_gatt_char(
+                                    char_uuid, payload[i : i + CHUNK], response=False
+                                )
+                                await asyncio.sleep(0.01)
                             print(f"[{time.strftime('%H:%M:%S')}] pushed state={obj.get('state')} doing={str(obj.get('doing'))[:40]!r}")
                             last_fp = fp
                         else:

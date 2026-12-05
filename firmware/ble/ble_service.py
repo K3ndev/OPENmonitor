@@ -1,7 +1,14 @@
 """BLE GATT server for PulseScreen (MicroPython).
-Implements a custom service with a writable characteristic that receives JSON status.
-This is a best-effort implementation using micropython bluetooth (BLE). API varies by firmware;
-if it fails, logs will show what to adjust.
+
+Advertises as ``PulseScreen`` with one custom service that exposes a writable
+status characteristic. The host companion writes UTF-8 JSON (see
+``docs/protocol.md``); this module parses it and updates the UI.
+
+Notes:
+- Writes may arrive in chunks (default ATT MTU is small), so payloads are
+  accumulated until they parse as JSON.
+- On disconnect the screen switches to the WAITING screen and advertising
+  restarts, so the companion can reconnect.
 """
 import bluetooth
 from ble import protocol
@@ -15,6 +22,8 @@ _IRQ_GATTS_WRITE = 3
 _FLAG_WRITE = 0x0008
 _FLAG_WRITE_NO_RESPONSE = 0x0004
 
+_MAX_PAYLOAD = 1024
+
 
 class BLEStatusService:
     def __init__(self, name=config.DEVICE_NAME):
@@ -23,9 +32,8 @@ class BLEStatusService:
         self._ble.irq(self._irq)
         self._name = name
         self._conn_handle = None
-        self._payload_buf = bytearray()
+        self._buf = b""
 
-        # Build UUIDs
         service_uuid = bluetooth.UUID(config.BLE_SERVICE_UUID)
         char_uuid = bluetooth.UUID(config.BLE_CHAR_STATUS_UUID)
 
@@ -38,46 +46,72 @@ class BLEStatusService:
         ((self._char_handle,),) = self._ble.gatts_register_services((service,))
         self._advertise()
 
+    # -- advertising -------------------------------------------------------
     def _advertise(self):
         try:
             name = self._name.encode()
-            # Simple advertising payload: flags + name
+            # Flags (LE general discoverable, BR/EDR not supported) + name.
             adv = bytearray(b"\x02\x01\x06")
             adv += bytes((len(name) + 1, 0x09)) + name
             self._ble.gap_advertise(100_000, adv_data=adv)
-            print(f"[ble] advertising as {self._name}")
+            print("[ble] advertising as {}".format(self._name))
         except Exception as e:
             print("[ble] advertise error:", e)
 
+    def _set_connected(self, connected):
+        try:
+            renderer.get_state().ble_connected = connected
+            renderer.render()
+        except Exception as e:
+            print("[ble] state update error:", e)
+
+    # -- IRQ ---------------------------------------------------------------
     def _irq(self, event, data):
         if event == _IRQ_CENTRAL_CONNECT:
             self._conn_handle, _, _ = data
             print("[ble] central connected")
+            self._buf = b""
+            self._set_connected(True)
+
         elif event == _IRQ_CENTRAL_DISCONNECT:
             self._conn_handle = None
             print("[ble] central disconnected")
-            # show waiting
+            self._buf = b""
             try:
                 renderer.apply_status({
-                    "state": "disconnected",
-                    "doing": "Waiting for connection",
+                    "state": "waiting",
+                    "doing": "Waiting for adapter",
                     "model": renderer.get_state().model or "-",
+                    "session": renderer.get_state().session or "",
                     "message": "BLE disconnected",
                     "ts": None,
                 })
             except Exception as e:
                 print("[ble] state update error:", e)
+            self._set_connected(False)
             self._advertise()
+
         elif event == _IRQ_GATTS_WRITE:
-            conn_handle, value_handle = data
+            _conn_handle, value_handle = data
             try:
-                val = self._ble.gatts_read(value_handle)
-                ok, result = protocol.parse_status(bytes(val))
+                chunk = bytes(self._ble.gatts_read(value_handle))
+                if not chunk:
+                    return
+                self._buf += chunk
+                if len(self._buf) > _MAX_PAYLOAD:
+                    print("[ble] payload too large, dropping")
+                    self._buf = b""
+                    return
+
+                ok, result = protocol.parse_status(self._buf)
                 if ok:
-                    print("[ble] status updated:", result.get("state"))
+                    self._buf = b""
+                    print("[ble] status updated: {}".format(result.get("state")))
                     renderer.apply_status(result)
-                else:
-                    print("[ble] bad status:", result)
+                elif result != "bad payload":
+                    # Valid JSON but wrong/missing fields: report and clear.
+                    self._buf = b""
+                    print("[ble] bad status: {}".format(result))
                     renderer.apply_status({
                         "state": "error",
                         "doing": renderer.get_state().doing or "-",
@@ -85,9 +119,10 @@ class BLEStatusService:
                         "message": result,
                         "ts": None,
                     })
+                # else: incomplete JSON so far -> wait for the next chunk.
             except Exception as e:
                 print("[ble] write handler error:", e)
 
     def step(self):
-        # placeholder for any polling needs
+        # The BLE stack is IRQ driven; nothing to poll.
         pass

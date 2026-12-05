@@ -1,68 +1,103 @@
 # Protocol — BLE + Status JSON (PulseScreen)
 
-## BLE (draft)
+## BLE
 - **Device role:** ESP32 is BLE **peripheral (GATT server)**.
-- **Advertised name (draft):** `PulseScreen`
-- **Service UUID (draft):** `6E400001-B5A3-F393-E0A9-E50E24DCCA9E` (placeholder, to be finalized)
-- **Characteristic UUID (draft):** `6E400002-B5A3-F393-E0A9-E50E24DCCA9E` (placeholder, write)
-  - Properties: **Write** and/or **Write Without Response**
-  - Payload: UTF-8 JSON string (see below)
+- **Advertised name:** `PulseScreen`
+- **Service UUID:** `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`
+- **Characteristic UUID:** `6E400002-B5A3-F393-E0A9-E50E24DCCA9E`
+  - Properties: **Write** + **Write Without Response**
+  - Payload: UTF-8 JSON string (see below), sent in chunks of at most 20 bytes.
+- The firmware accumulates chunks and tries to parse the buffer after each
+  write, so a frame split across several ATT writes works as long as the JSON
+  is complete before the next frame starts. Payloads are capped at 1 KiB.
+- Keep `firmware/config.py`, this document, and the tools in sync if the UUIDs
+  ever change.
 
-> Final UUIDs must be documented here before release; update `firmware/config.py` and tools accordingly.
-
-## JSON status schema (draft)
+## JSON status schema
 Required fields:
-- `state` (string): one of `waiting`, `idle`, `running`, `error`, `disconnected` (device may also show `disconnected` on BLE loss)
+- `state` (string): one of `waiting`, `idle`, `running`, `error`, `disconnected`
 - `doing` (string): what the session/agent is currently doing (shown on screen)
 - `model` (string): model name/id shown on screen
 
 Optional fields:
-- `session` (string): session name or id
+- `session` (string): short session id
 - `message` (string): short detail or error text
-- `ts` (number|string): timestamp (epoch seconds preferred). Device may show as “Last update”.
+- `ts` (number|string): timestamp (epoch seconds preferred). Device shows it as “Last update”.
 
 Example:
 ```json
 {
   "state": "running",
-  "doing": "Editing firmware/ble/ble_service.py",
-  "model": "gpt-4.1",
-  "session": "sess_abc123",
-  "message": "",
-  "ts": 1730000000
+  "doing": "shell: python3 tools/opencode_bridge.py",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "session": "dbdca2ec",
+  "message": "thinking...",
+  "ts": 1796471562
 }
 ```
 
 ## Validation rules
 - Unknown fields are ignored.
-- If JSON is invalid: show state `error`, message like `bad payload`.
-- If required fields missing: show state `error`, message like `incomplete status` (or list missing keys in logs).
-- Truncate very long strings for display (limits defined in firmware config/UI).
+- If JSON is invalid: show state `error`, message `bad payload`.
+- If required fields are missing: show state `error`, message `incomplete status`.
+- Strings are truncated by the firmware (`doing`/`message` 256 chars,
+  `model`/`session` 128) and again by the UI for display.
 
-## Adapter contract (host/tools)
-`tools/opencode_status_adapter.py` produces normalized JSON for PulseScreen.
+## Source of truth: OpenCode local HTTP API
+The companion (`tools/opencode_bridge.py`) reads the live session from the
+OpenCode local server and maps it to the schema above. BLE is only the
+transport to the display.
 
-Current supported modes (implemented):
+### Connection + auth
+- Read `~/.local/state/opencode/service.json`:
+  ```json
+  {"url": "http://127.0.0.1:49374", "password": "...", ...}
+  ```
+- Every request uses **HTTP Basic auth**: user `opencode`, password from the
+  file. Example header:
+  `Authorization: Basic base64("opencode:<password>")`.
+
+### Endpoints used
+| Purpose | Request | Shape |
+| --- | --- | --- |
+| Active sessions | `GET /api/session/active` | `{"data": {"<session id>": {"type": "running"\|"idle"\|...}}}` |
+| Session detail | `GET /api/session/<id>` | `{"data": {id, title, model, outcome, time, ...}}` |
+| Latest message | `GET /api/session/<id>/message?limit=1` | `{"data": [{type, content: [...], time: {...}}]}` |
+
+### Field mapping
+| PulseScreen | OpenCode source |
+| --- | --- |
+| `state` | active map `type`: `running`/`busy` → `running`; `idle` or `outcome=succeeded` → `idle`; `outcome=failed/error` → `error`; else `waiting` |
+| `doing` | latest message activity: tool name + command/path/pattern, else `reasoning`/`text`, else session `title` |
+| `model` | `session.model.providerID` + `/` + `session.model.id` |
+| `session` | short suffix of session id (8 chars) |
+| `message` | `thinking...` for fresh activity, else `last: <outcome>`, else `working`/`idle` |
+| `ts` | `session.time.updated` (ms → s) |
+
+The live status in `/api/session/active` wins over the last completed
+`outcome`, so a running session is not shown as `error` just because the
+previous turn failed.
+
+### Adapter contract (host/tools)
+`tools/opencode_status_adapter.py` normalizes arbitrary JSON into the schema.
+Supported modes:
 - `--from-file <path>`: read JSON from a file.
 - `--json '<json>'`: read JSON from a string.
-- `--cmd '<shell command>'`: run a command that prints JSON to stdout (useful to wrap `opencode api ...` or custom scripts).
-- `--api-base <url>`: reserved (not implemented yet). Use `--cmd`/`--from-file` until endpoints are finalized.
+- `--cmd '<shell command>'`: run a command that prints JSON to stdout.
+- `--api-base <url>`: reserved; the direct API path lives in
+  `tools/opencode_bridge.py`.
 
 Environment:
-- `OPENCODE_STATUS_FILE`: if set and no mode is passed, adapter will try to read from this file.
+- `OPENCODE_STATUS_FILE`: fallback file when no mode is passed.
 
-### OpenCode local HTTP API (primary goal)
-User directive: prefer OpenCode **local HTTP API**. In this environment, a local server process was observed (e.g. listening on `127.0.0.1:49374` in some runs), but direct unauthenticated HTTP probes may return the web UI/unauthorized responses depending on version/config. Practical approach:
-- Use `opencode api ...` CLI (or inspect OpenCode docs for your version) to retrieve session/status data, then pipe/convert to normalized JSON.
-- Or run a small script that calls the correct authenticated endpoint and prints normalized JSON, then use `--cmd`.
+## Companion commands
+```sh
+# Print the mapped frame without touching BLE
+python3 tools/opencode_bridge.py --dry-run --once
 
-**TODO (fill in once confirmed):**
-- Base URL: `TBD` (example seen historically: `http://127.0.0.1:<port>`)
-- Auth: `TBD` (headers/token if required)
-- Endpoint(s) for “current session status”: `TBD`
-- Field mapping to `state/doing/model/session/message/ts`: `TBD`
+# List nearby PulseScreen devices
+python3 tools/opencode_bridge.py --scan
 
-Mapping guidance (to refine):
-- `state`: map running/busy → `running`, idle/done → `idle`, errors → `error`, otherwise → `waiting`.
-- `doing`: current task/title/activity from API; fallback to message or `"Unknown"`.
-- `model`: active model name/id from API/session.
+# Run the live bridge (scan, then push on change)
+python3 tools/opencode_bridge.py
+```

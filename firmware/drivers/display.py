@@ -1,30 +1,66 @@
 """Display adapter for CYD (ESP32-2432S028).
-Tries to use a common ILI9341 driver if available; otherwise falls back to a no-op/logger mode
-so the rest of the firmware logic can be tested on desktop-like checks? No, this runs on MicroPython.
-On-device without a driver: it will log and do nothing (so you can still test BLE/protocol separately).
+
+Uses the vendored ILI9341 driver in ``lib/ili9341.py``. If the driver or SPI
+setup is unavailable, falls back to headless/log mode so BLE and UI logic can
+still be exercised over the serial console.
 """
-from config import PIN_TFT_MISO, PIN_TFT_MOSI, PIN_TFT_SCK, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST, PIN_TFT_BL, SCREEN_W, SCREEN_H
+from config import (
+    PIN_TFT_MISO,
+    PIN_TFT_MOSI,
+    PIN_TFT_SCK,
+    PIN_TFT_CS,
+    PIN_TFT_DC,
+    PIN_TFT_RST,
+    PIN_TFT_BL,
+    SCREEN_W,
+    SCREEN_H,
+)
 
 _display = None
 
 
 def init_display():
     global _display
-    # Try common import patterns (user may need to install/copy a driver)
     try:
         from machine import Pin, SPI
-        import ili9341  # type: ignore
+        import ili9341
 
-        spi = SPI(1, baudrate=40000000, sck=Pin(PIN_TFT_SCK), mosi=Pin(PIN_TFT_MOSI), miso=Pin(PIN_TFT_MISO))
-        # Many ili9341 libs differ; this is a best-effort placeholder.
-        _display = ili9341.ILI9341(spi, cs=Pin(PIN_TFT_CS), dc=Pin(PIN_TFT_DC), rst=None if PIN_TFT_RST < 0 else Pin(PIN_TFT_RST))
+        # Turn the backlight on before init so failures are visible, not dark.
         if PIN_TFT_BL >= 0:
-            bl = Pin(PIN_TFT_BL, Pin.OUT)
-            bl.value(1)
-        print("[display] ili9341 driver initialized (best-effort)")
+            Pin(PIN_TFT_BL, Pin.OUT, value=1)
+
+        spi = SPI(
+            1,
+            baudrate=40000000,
+            polarity=0,
+            phase=0,
+            sck=Pin(PIN_TFT_SCK),
+            mosi=Pin(PIN_TFT_MOSI),
+            miso=Pin(PIN_TFT_MISO),
+        )
+        rst = None if PIN_TFT_RST < 0 else Pin(PIN_TFT_RST, Pin.OUT)
+
+        # Panel is 240x320 native; rotation 1 gives the 320x240 landscape UI.
+        _display = ili9341.ILI9341(
+            spi,
+            cs=Pin(PIN_TFT_CS, Pin.OUT),
+            dc=Pin(PIN_TFT_DC, Pin.OUT),
+            rst=rst,
+            width=240,
+            height=320,
+            rotation=1,
+        )
+        print(
+            "[display] ILI9341 initialized ({}x{})".format(
+                _display.width, _display.height
+            )
+        )
         return True
     except Exception as e:
-        print(f"[display] WARNING: could not init ILI9341 driver ({e}). Running in headless/log mode.")
+        print(
+            "[display] WARNING: could not init ILI9341 driver ({}). "
+            "Running in headless/log mode.".format(e)
+        )
         _display = None
         return False
 
@@ -46,11 +82,8 @@ def fill(color):
         return
     try:
         _display.fill(color)
-    except Exception:
-        try:
-            _display.fill_rectangle(0, 0, SCREEN_W, SCREEN_H, color)
-        except Exception as e:
-            print("[display] fill error:", e)
+    except Exception as e:
+        print("[display] fill error:", e)
 
 
 def rect(x, y, w, h, color, fill_rect=False):
@@ -58,42 +91,41 @@ def rect(x, y, w, h, color, fill_rect=False):
         return
     try:
         if fill_rect:
-            try:
-                _display.fill_rectangle(x, y, w, h, color)
-            except Exception:
-                _display.fill_rect(x, y, w, h, color)
+            _display.fill_rectangle(x, y, w, h, color)
         else:
-            try:
-                _display.rectangle(x, y, w, h, color)
-            except Exception:
-                _display.rect(x, y, w, h, color)
+            _display.rectangle(x, y, w, h, color)
     except Exception as e:
         print("[display] rect error:", e)
 
 
-def text(s, x, y, color, bg=None):
+def text(s, x, y, color, bg=0):
     if _display is None:
         print(f"[display:text] ({x},{y}) {s!r}")
         return
     try:
-        # Try common APIs
-        if bg is not None and hasattr(_display, "text"):
-            _display.text(s, x, y, color)  # some drivers ignore bg
-        elif hasattr(_display, "draw_text"):
-            _display.draw_text(x, y, s, color)
-        elif hasattr(_display, "text"):
-            _display.text(s, x, y, color)
-        else:
-            print("[display] no text method available")
+        _display.text(s, x, y, color, bg)
     except Exception as e:
         print("[display] text error:", e)
+
+
+def big_text(s, x, y, color, bg=0, scale=2):
+    """Scaled text for the big status line (sharp pixels, no smoothing)."""
+    if _display is None:
+        print(f"[display:big_text] ({x},{y})x{scale} {s!r}")
+        return
+    try:
+        if hasattr(_display, "text_scaled"):
+            _display.text_scaled(s, x, y, color, bg, scale)
+        else:
+            _display.text(s, x, y, color, bg)
+    except Exception as e:
+        print("[display] big_text error:", e)
 
 
 def show():
     if _display is None:
         return
     try:
-        if hasattr(_display, "show"):
-            _display.show()
+        _display.show()
     except Exception as e:
         print("[display] show error:", e)

@@ -30,17 +30,33 @@ Sources: Random Nerd Tutorials CYD pinout, witnessmenow/ESP32-Cheap-Yellow-Displ
 - Speaker amp: GPIO26
 - Boot button: GPIO0
 
-## MicroPython notes (to be filled during implementation)
-- Recommended flash tool: `esptool.py`
-- Recommended deploy/copy tool: `mpremote` (preferred) or `ampy`
-- Record exact MicroPython build/version used (e.g. from `os.uname()` output) here after first flash.
+## MicroPython notes (verified on unit)
+- **MicroPython v1.26.1 (2025-09-11), Generic ESP32 module** — has `bluetooth` (BLE) and `framebuf`.
+- **Display driver:** vendored minimal ILI9341 driver at `firmware/lib/ili9341.py` (no external dependency).
+- **Confirmed boot log:** `[display] ILI9341 initialized (320x240)` and `[ble] advertising as PulseScreen`.
+- **Orientation:** rotation 1 (MADCTL `0x28`) → 320×240 landscape.
+- **Backlight:** GPIO21, driven high at display init.
+- **RST:** not wired on this unit (`PIN_TFT_RST = -1`); driver issues a software reset.
 
-## Flashing (placeholder)
-1. Install tools (example): `pip install esptool mpremote`
-2. Erase + flash MicroPython ESP32 image (command TBD, record final command).
-3. Copy `firmware/` contents to device filesystem (e.g. into root or a package layout) — document final method.
-4. Reset device; observe serial output.
+## Deploy with mpremote
+On the device the `firmware/` **contents** live at the filesystem root (so `main.py`
+auto-runs): `main.py`, `config.py`, `app/`, `ble/`, `drivers/`, `ui/`, and
+`lib/ili9341.py`.
+
+```sh
+# host setup (once)
+python3 -m venv .venv-mpremote
+.venv-mpremote/bin/pip install mpremote
+
+# deploy (script lives in tools/)
+MPREMOTE=.venv-mpremote/bin/mpremote tools/deploy_cyd.sh /dev/ttyUSB0
+```
+
+The script creates the device directories, copies only `.py` files (skips
+`__pycache__`), and resets the board. Then open the serial console at 115200 to
+see boot logs. `mpremote connect /dev/ttyUSB0 repl` works for an interactive
+REPL.
 
 ## Open items
-- Confirm ILI9341 driver strategy (vendored library under `firmware/lib/` vs installed package) and exact init sequence.
-- Confirm RST and backlight behavior on the physical unit.
+- Validate color order (MADCTL BGR bit) and rotation on other CYD revisions.
+- Confirm touch controller pins if/when touch is added (not used in MVP).

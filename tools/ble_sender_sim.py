@@ -25,6 +25,7 @@ except Exception as e:
 # Must match firmware/config.py and docs/protocol.md (draft)
 DEFAULT_DEVICE_NAME = "PulseScreen"
 DEFAULT_CHAR_UUID = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
+CHUNK = 20  # conservative ATT payload size; firmware reassembles chunks
 
 
 async def scan_for(name: str, timeout: float = 8.0):
@@ -52,8 +53,12 @@ async def send(address: str, char_uuid: str, payload: bytes):
             print("Failed to connect", file=sys.stderr)
             return 1
         print(f"Connected to {address}. Writing to {char_uuid} ...")
-        await client.write_gatt_char(char_uuid, payload, response=False)
-        print("Wrote payload.")
+        for i in range(0, len(payload), CHUNK):
+            await client.write_gatt_char(
+                char_uuid, payload[i : i + CHUNK], response=False
+            )
+            await asyncio.sleep(0.01)
+        print(f"Wrote payload ({len(payload)} bytes in {-(-len(payload) // CHUNK)} chunks).")
     return 0
 
 
