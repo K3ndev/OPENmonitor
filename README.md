@@ -53,7 +53,7 @@ OpenCode local HTTP API  ──►  tools/opencode_bridge.py  ──BLE──►
    The screen should show `WAITING` with `BLE: advertising...`.
 3. **Install host deps:**
    ```sh
-   python3 -m pip install bleak
+   python3 -m pip install -r requirements.txt
    ```
 4. **Test the link:**
    ```sh

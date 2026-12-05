@@ -1,0 +1,3 @@
+# Host-side dependencies for the PulseScreen companion tools.
+# (Firmware runs on MicroPython; see docs/hardware-cyd.md.)
+bleak>=0.22
