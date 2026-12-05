@@ -11,6 +11,7 @@ Notes:
   restarts, so the companion can reconnect.
 """
 import bluetooth
+import time
 from ble import protocol
 from ui import renderer
 import config
@@ -23,6 +24,7 @@ _FLAG_WRITE = 0x0008
 _FLAG_WRITE_NO_RESPONSE = 0x0004
 
 _MAX_PAYLOAD = 1024
+_BUF_TIMEOUT_MS = 2000  # drop a partial frame that never completes
 
 
 class BLEStatusService:
@@ -33,6 +35,7 @@ class BLEStatusService:
         self._name = name
         self._conn_handle = None
         self._buf = b""
+        self._buf_ms = 0
 
         service_uuid = bluetooth.UUID(config.BLE_SERVICE_UUID)
         char_uuid = bluetooth.UUID(config.BLE_CHAR_STATUS_UUID)
@@ -98,6 +101,7 @@ class BLEStatusService:
                 if not chunk:
                     return
                 self._buf += chunk
+                self._buf_ms = time.ticks_ms()
                 if len(self._buf) > _MAX_PAYLOAD:
                     print("[ble] payload too large, dropping")
                     self._buf = b""
@@ -119,10 +123,28 @@ class BLEStatusService:
                         "message": result,
                         "ts": None,
                     })
+                elif self._looks_complete(self._buf):
+                    # A frame boundary was reached but it is not valid JSON.
+                    self._buf = b""
+                    print("[ble] bad payload")
+                    renderer.apply_status({
+                        "state": "error",
+                        "doing": renderer.get_state().doing or "-",
+                        "model": renderer.get_state().model or "-",
+                        "message": "bad payload",
+                        "ts": None,
+                    })
                 # else: incomplete JSON so far -> wait for the next chunk.
             except Exception as e:
                 print("[ble] write handler error:", e)
 
+    @staticmethod
+    def _looks_complete(buf):
+        tail = buf.rstrip()
+        return tail.endswith(b"}") or tail.endswith(b"]")
+
     def step(self):
-        # The BLE stack is IRQ driven; nothing to poll.
-        pass
+        # Drop a partial frame if the host stopped mid-message.
+        if self._buf and time.ticks_diff(time.ticks_ms(), self._buf_ms) > _BUF_TIMEOUT_MS:
+            print("[ble] dropping stale partial frame")
+            self._buf = b""
