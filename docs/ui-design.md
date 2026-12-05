@@ -1,28 +1,38 @@
 # UI Design — PulseScreen (strict)
 
 ## Hard rules
-- **NO dark blue themes.** Do not use dark navy/indigo/slate-blue as background or theme base. Allowed accents/examples: green, amber, red, teal (not dark blue), charcoal, orange. Prefer light/neutral/warm backgrounds (off-white, light gray, warm sand) with near-black/dark gray text.
-- **NO rounded corners.** All panels, badges, dividers, buttons (if any) are sharp rectangles. Straight lines only.
+- **NO dark blue themes.** Do not use dark navy/indigo/slate-blue as background
+  or theme base. Allowed accents: green, amber, red, teal (not dark blue),
+  charcoal, orange. Light/warm neutral backgrounds (off-white, light gray) with
+  near-black/dark gray text.
+- **NO rounded corners.** All panels, bars, indicators and dividers are sharp
+  rectangles. Straight lines only.
 
-## Screen layout (320×240, portrait)
-- **Top bar:** app name `PulseScreen` + BLE/connection indicator (sharp blocks/text). Height small.
+## Screen layout (320×240, landscape)
+- **Top bar (30 px):** 4 px state-accent stripe, `PulseScreen` label, and a
+  three-block BLE indicator (green when connected, gray outline otherwise).
 - **Main area:**
-  - Large **STATE** text (e.g. `WAITING`, `RUNNING`, `IDLE`, `ERROR`, `CONNECTED`)
-  - `Doing:` + value (primary)
-  - `Model:` + value (primary)
-  - `Session:` + value (if present)
-- **Bottom bar:** `Last update:` + time/age, and optional short message line (especially on error)
+  - Large **STATE** text (2× scaled 8×8 font: `WAITING`, `RUNNING`, `IDLE`,
+    `ERROR`)
+  - `DOING` label + value (latest tool/command/thinking)
+  - `MODEL` label + value
+  - `SESSION` label + value (when present)
+  - Short `message` line (thinking / last outcome / error)
+- **Footer (25 px):** `BLE: connected|waiting|advertising...` and `upd <ts>`.
 
 ## State styling (non-dark-blue accents)
-- WAITING/DISCONNECTED: neutral background, charcoal/gray accents.
-- RUNNING: green/teal accent (not dark blue).
-- IDLE/CONNECTED: amber/neutral accent.
+- WAITING/DISCONNECTED: neutral gray accent.
+- RUNNING: green accent.
+- IDLE: amber accent.
 - ERROR: red accent.
 
 ## Typography and readability
-- Use crisp, legible fonts available in MicroPython build (document chosen font approach). Prioritize clarity over decoration.
-- Truncate long strings with ellipsis where needed; avoid overlapping.
+- 8×8 `framebuf` font, integer-scaled for the state line (sharp pixels, no
+  smoothing). No custom font tables required on the device.
+- Text is truncated to the available width; values are capped in the protocol
+  layer (`doing`/`message` 256, `model`/`session` 128).
+- Text is drawn with an explicit background color so redraws do not ghost.
 
 ## Implementation notes
-- Prefer direct framebuffer/drawing primitives via ILI9341 driver for full control.
-- Centralize all colors and spacing in `ui/theme.py`.
+- Direct drawing through the vendored ILI9341 driver (no framebuffer copy).
+- All colors and spacing live in `ui/theme.py` and `ui/widgets.py`.
