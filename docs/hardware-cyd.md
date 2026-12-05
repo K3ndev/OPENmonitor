@@ -57,12 +57,39 @@ The script creates the device directories, removes the old WiFi-only
 resets the board. Then open the serial console at 115200 to see boot logs.
 `mpremote connect /dev/ttyUSB0 repl` works for an interactive REPL.
 
+## Auto-connect / always-on
+
+The CYD is a BLE peripheral: it advertises and waits for the host to connect.
+For hands-off operation, install the host bridge as a systemd user service:
+
+```sh
+tools/install_autostart.sh          # enable + start now and at login
+tools/install_autostart.sh --linger # optional: also run before login
+journalctl --user -u pulsescreen-bridge.service -f
+```
+
+The service stays running, scans until `PulseScreen` appears, connects, and
+reconnects after a display reset. If you move the checkout or change the Python
+environment, re-run the installer so the unit paths are refreshed.
+Remove it with `tools/install_autostart.sh --uninstall`.
+
 ## Verified on the unit (2026-12-05)
 - Boot log: `[display] ILI9341 initialized (320x240)`.
 - Boot log: `[ble] advertising as PulseScreen`.
 - Host scan finds `PulseScreen` at `78:1C:3C:E1:2A:DE` (address is unit-specific).
 - `tools/ble_sender_sim.py` and `tools/opencode_bridge.py` both connect and push.
 - Device reset while the bridge is running: the bridge reconnects and resumes.
+
+## Troubleshooting: display is not advertising
+The CYD only advertises while nothing is connected. If a bridge crashes or is
+killed, BlueZ can keep the link open and the display stops advertising; a
+restarted bridge then scans forever. `opencode_bridge.py` handles this at
+startup by disconnecting the last known address (`~/.cache/pulsescreen/last_address`)
+and any BlueZ device named `PulseScreen`. To do it by hand:
+
+```sh
+bluetoothctl disconnect 78:1C:3C:E1:2A:DE
+```
 
 ## Troubleshooting: stale BLE bond
 Pairing/bonding is **not required** for PulseScreen. If you paired the CYD from

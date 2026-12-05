@@ -2,7 +2,12 @@
 
 ## Files
 - `opencode_bridge.py` — **main companion**: reads the OpenCode local HTTP API
-  and pushes live status frames to PulseScreen over BLE (`bleak`).
+  and pushes live status frames to PulseScreen over BLE (`bleak`). Waits for the
+  CYD if it is not powered on yet and re-reads the API service file when it
+  changes.
+- `install_autostart.sh` — install/remove the bridge as a systemd user service
+  (`tools/systemd/pulsescreen-bridge.service.in`), so it starts at login and
+  reconnects automatically.
 - `ble_sender_sim.py` — scan/connect and write JSON status payloads manually
   (testing).
 - `demo_show.py` — cycle the CYD through every UI state (WAITING/RUNNING/IDLE/
@@ -16,15 +21,23 @@
 ## Setup
 ```bash
 cd /home/sadmin/Projects/OPENmonitor
-python3 -m venv .venv
-source .venv/bin/activate
-pip install bleak
+python3 -m venv .venv-tools
+.venv-tools/bin/pip install -r requirements.txt
 ```
 
 ## Examples
 ```bash
 # Live bridge: scan for PulseScreen and run forever
 python3 tools/opencode_bridge.py
+
+# Install as a systemd user service (auto-connect at login/boot)
+tools/install_autostart.sh
+journalctl --user -u pulsescreen-bridge.service -f
+
+# Manual demo: stop the service first (one BLE connection at a time)
+systemctl --user stop pulsescreen-bridge.service
+python3 tools/demo_show.py --cycles 2
+systemctl --user start pulsescreen-bridge.service
 
 # Print the mapped frame without BLE (no device needed)
 python3 tools/opencode_bridge.py --dry-run --once

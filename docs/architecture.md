@@ -22,7 +22,10 @@
 ## Components (host/tools)
 - `tools/opencode_bridge.py` — **primary companion**: reads the OpenCode local
   HTTP API (basic auth), maps live session state/activity/model, and writes JSON
-  over BLE.
+  over BLE. It waits for the CYD to advertise, reconnects automatically, and
+  re-reads the API service file when OpenCode restarts.
+- `tools/install_autostart.sh` + `tools/systemd/pulsescreen-bridge.service.in` —
+  install the bridge as a systemd user service so it runs at login/boot.
 - `tools/ble_sender_sim.py` — manual BLE sender for testing.
 - `tools/status_poller.py` — loops a JSON file/command into BLE.
 - `tools/opencode_status_adapter.py` — normalizes arbitrary JSON to the schema.
@@ -34,6 +37,16 @@
    JSON and writes it to the PulseScreen BLE characteristic (20-byte chunks).
 3. Firmware reassembles/parses the frame → updates app state → renderer redraws.
 4. On disconnect the firmware shows WAITING and restarts advertising.
+5. A systemd user service keeps the bridge running: it waits for `PulseScreen`
+   to advertise, connects, and reconnects after a display reset or when the
+   OpenCode API restarts with a new port/password.
+
+## Connection ownership
+The CYD is the BLE **peripheral**, so it cannot dial the host by itself.
+"Auto-connect" is implemented on the host: the always-on bridge scans for the
+advertising display and connects as soon as it appears. This is equivalent from
+the user's point of view (power on the CYD → it starts updating) and avoids
+requiring a GATT server on the Linux host.
 
 ## Notes
 - Touch is not used in MVP.

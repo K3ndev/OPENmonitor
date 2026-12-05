@@ -27,6 +27,7 @@
   - Device reset while the bridge ran: bridge reconnected and resumed pushes.
 - **2026-12-05:** BLE callbacks no longer render on the IRQ; they mark dirty and `main.py`/`step()` redraws. This avoids slow SPI work inside the BLE interrupt. Firmware resyncs frames that start with `{`/`[` and caps payloads at 4 KiB.
 - **2026-12-05:** If a host has paired/bonded with the CYD, a stale key can block reconnects after a device reset (`Authentication Failure`). Pairing is **not required**; remove the host bond with `bluetoothctl remove <MAC>` if this happens. Documented in `docs/hardware-cyd.md`.
+- **2026-12-05:** **Always-on auto-connect** implemented host-side, because the CYD is the BLE peripheral and cannot dial the machine itself. Added `tools/install_autostart.sh` + `tools/systemd/pulsescreen-bridge.service.in` to run the bridge as a systemd `--user` service (enabled at login, `Restart=always`, linger optional). The bridge now waits for `PulseScreen` to advertise instead of exiting, and re-reads `service.json` when OpenCode restarts (new port/password). On startup it clears any BlueZ link left behind by a crashed bridge (cached address + `bluetoothctl`), otherwise the CYD would not advertise and a restarted service would wait forever.
 
 ## Assumptions
 - MicroPython with `bluetooth` (BLE) and `framebuf` (verified: v1.26.1 on the unit).
@@ -44,10 +45,12 @@
 - `main` merge: baseline BLE project.
 - **WiFi experiment (uncommitted, reverted 2026-12-05):** HTTP server + discovery + secrets + WiFi poller; removed. Screen driver kept.
 - **2026-12-05:** BLE bridge + final UI layout + driver scaled text + docs updated.
-- **2026-12-05:** Test suite expanded to 23 host tests (protocol, bridge mapping, headless UI). Device checklist and testing docs rewritten for the BLE workflow.
+- **2026-12-05:** Test suite expanded to 28 host tests (protocol, bridge mapping, service-file refresh, stale-link helpers, headless UI). Device checklist and testing docs rewritten for the BLE workflow.
 - **2026-12-05:** End-to-end hardware validation (see decisions above): deploy, BLE frames, live bridge, reset/reconnect.
 - **2026-12-05:** Added `tools/demo_show.py` to cycle the CYD through all UI states for a visible demo.
+- **2026-12-05:** Installed `pulsescreen-bridge.service` as a systemd user service; verified it connects on startup and reconnects after a CYD reset.
 
 ## Next steps
 1. Optional polish: auto-dim backlight via LDR; touch gestures; BLE notify characteristic.
 2. Re-run `tests/DEVICE_CHECKLIST.md` after any firmware change; keep the bond troubleshooting note handy.
+3. The auto-start unit embeds absolute paths; re-run `tools/install_autostart.sh` after moving the checkout or changing the tools venv.

@@ -1,7 +1,12 @@
 """Host tests for tools/opencode_bridge.py mapping (no BLE, no network)."""
+import json
+import os
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -88,6 +93,70 @@ class TestDescribeActivity(unittest.TestCase):
     def test_empty(self):
         self.assertIsNone(bridge.describe_activity(None))
         self.assertIsNone(bridge.describe_activity(self._msg()))
+
+
+class TestServiceAuth(unittest.TestCase):
+    def test_defaults_when_service_file_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            api = bridge.OpenCodeAPI(Path(d) / "missing.json")
+            api.refresh()
+            self.assertEqual(api.url, bridge.DEFAULT_OPENCODE)
+            self.assertIsNone(api.password)
+
+    def test_picks_up_restarted_service(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "service.json"
+            path.write_text(
+                json.dumps({"url": "http://127.0.0.1:1111", "password": "one"}),
+                encoding="utf-8",
+            )
+            api = bridge.OpenCodeAPI(path)
+            api.refresh()
+            self.assertEqual(api.url, "http://127.0.0.1:1111")
+            self.assertEqual(api.password, "one")
+
+            # OpenCode restarted: new port and password, same file path.
+            path.write_text(
+                json.dumps({"url": "http://127.0.0.1:2222", "password": "two"}),
+                encoding="utf-8",
+            )
+            future = time.time() + 5
+            os.utime(path, (future, future))
+            api.refresh()
+            self.assertEqual(api.url, "http://127.0.0.1:2222")
+            self.assertEqual(api.password, "two")
+
+
+class TestStaleLink(unittest.TestCase):
+    def test_parses_bluetoothctl_devices(self):
+        fake = mock.Mock(
+            returncode=0,
+            stdout=(
+                "Device 78:1C:3C:E1:2A:DE PulseScreen\n"
+                "Device AA:BB:CC:DD:EE:FF Some Speaker\n"
+            ),
+            stderr="",
+        )
+        with mock.patch.object(bridge, "_bluetoothctl", return_value=fake):
+            self.assertEqual(
+                bridge.known_addresses("pulsescreen"), ["78:1C:3C:E1:2A:DE"]
+            )
+
+    def test_no_bluetoothctl(self):
+        with mock.patch.object(bridge, "_bluetoothctl", return_value=None):
+            self.assertEqual(bridge.known_addresses("pulsescreen"), [])
+
+    def test_cached_address_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            address_file = Path(d) / "last_address"
+            with mock.patch.object(bridge, "CACHE_DIR", Path(d)), mock.patch.object(
+                bridge, "ADDRESS_FILE", address_file
+            ):
+                self.assertIsNone(bridge.load_cached_address())
+                bridge.save_cached_address("AA:BB:CC:DD:EE:FF")
+                self.assertEqual(
+                    bridge.load_cached_address(), "AA:BB:CC:DD:EE:FF"
+                )
 
 
 if __name__ == "__main__":

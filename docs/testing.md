@@ -14,10 +14,19 @@ python3 -m unittest discover -s tests/host -v
 
 Covered:
 - `test_protocol.py`: JSON parse/validate, missing required fields, bad JSON, unknown state.
-- `test_bridge.py`: OpenCode API → PulseScreen mapping, activity extraction, truncation.
+- `test_bridge.py`: OpenCode API → PulseScreen mapping, activity extraction, truncation, re-reading `service.json` after an OpenCode restart, and stale-link/address-cache helpers.
 - `test_ui_headless.py`: every screen layout renders without a display (log mode).
 
-Expected: 23 tests, all passing, no hardware required.
+Expected: 28 tests, all passing, no hardware required.
+
+## Auto-start service
+```bash
+systemctl --user status pulsescreen-bridge.service
+journalctl --user -u pulsescreen-bridge.service -f
+```
+Install/remove with `tools/install_autostart.sh` and `--uninstall`. After a
+display reset the service log should show a new `[ble] connected` line and
+pushes should resume.
 
 ## Bridge dry run (no hardware)
 ```bash

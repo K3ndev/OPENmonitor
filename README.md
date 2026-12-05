@@ -34,6 +34,7 @@ OpenCode local HTTP API  ──►  tools/opencode_bridge.py  ──BLE──►
   - `app/` — state model
 - `tools/` — host companions
   - `opencode_bridge.py` — **main bridge**: OpenCode API → BLE
+  - `install_autostart.sh` — install the bridge as a systemd user service
   - `ble_sender_sim.py` — send arbitrary JSON frames (testing)
   - `demo_show.py` — cycle the CYD through WAITING/RUNNING/IDLE/ERROR
   - `status_poller.py` — push a JSON file/command over BLE in a loop
@@ -66,7 +67,49 @@ OpenCode local HTTP API  ──►  tools/opencode_bridge.py  ──BLE──►
    python3 tools/opencode_bridge.py            # scans for PulseScreen, runs forever
    ```
    Options: `--address <MAC>`, `--interval 2`, `--always`, `--dry-run --once`,
-   `--scan`.
+   `--scan`, `--no-wait`.
+
+## Auto-start (recommended)
+
+The CYD is the BLE **peripheral**: it advertises as `PulseScreen` and this
+machine connects to it. Install the host bridge as a systemd user service so it
+always runs, waits for the display, connects automatically when the CYD is
+powered on, and reconnects after a display reboot:
+
+```sh
+# once: create the tools venv if you have not already
+python3 -m venv .venv-tools
+.venv-tools/bin/pip install -r requirements.txt
+
+# install + start now, and at every login
+tools/install_autostart.sh
+
+# optional: also run before login (needs polkit/sudo once)
+tools/install_autostart.sh --linger
+```
+
+Then just power on the CYD. The bridge re-scans until it appears, connects,
+and pushes status. It also survives OpenCode restarts (the API port/password in
+`~/.local/state/opencode/service.json` are re-read when they change).
+
+```sh
+systemctl --user status pulsescreen-bridge.service
+journalctl --user -u pulsescreen-bridge.service -f
+tools/install_autostart.sh --uninstall
+```
+
+The bridge is installed from `tools/systemd/pulsescreen-bridge.service.in` with
+absolute paths for this checkout, so run the installer again if you move the
+repo or change Python environments.
+
+The CYD accepts one BLE connection at a time. To run the demo or a manual
+sender, stop the service first and start it again afterwards:
+
+```sh
+systemctl --user stop pulsescreen-bridge.service
+.venv-tools/bin/python tools/demo_show.py --cycles 2
+systemctl --user start pulsescreen-bridge.service
+```
 
 ## Testing
 - Host unit tests: `python3 -m unittest discover -s tests/host -v`

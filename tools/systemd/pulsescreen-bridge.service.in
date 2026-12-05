@@ -1,0 +1,21 @@
+[Unit]
+Description=PulseScreen OpenCode → BLE bridge
+Documentation=file://@REPO@/README.md
+# BlueZ is a system service; the bridge simply retries until it is ready.
+# Keep retrying forever: the CYD may be powered off while the host boots.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO@
+ExecStart="@PYTHON@" -u "@REPO@/tools/opencode_bridge.py"
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+# SIGTERM is handled by the bridge so the BLE link is closed cleanly and the
+# CYD starts advertising again immediately.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target
